@@ -4,6 +4,7 @@ export interface PlanLimits {
   maxBoards: number;
   maxSharedBoards: number;
   maxMembersPerBoard: number;
+  maxAiRequestsPerDay: number;
 }
 
 const LIMITS: Record<PlanTier, PlanLimits> = {
@@ -11,16 +12,19 @@ const LIMITS: Record<PlanTier, PlanLimits> = {
     maxBoards: 3,
     maxSharedBoards: 2,
     maxMembersPerBoard: 3,
+    maxAiRequestsPerDay: 5,
   },
   STANDARD: {
     maxBoards: 10,
     maxSharedBoards: 10,
     maxMembersPerBoard: 8,
+    maxAiRequestsPerDay: 15,
   },
   PREMIUM: {
     maxBoards: Infinity,
     maxSharedBoards: Infinity,
     maxMembersPerBoard: 30,
+    maxAiRequestsPerDay: 50,
   },
 };
 

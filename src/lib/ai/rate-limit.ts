@@ -1,60 +1,49 @@
+import "server-only";
+
 import { prisma } from "@/lib/db/prisma";
+import { getPlanLimits } from "@/lib/plans";
+import { getUserPlan } from "@/lib/subscription";
 
-// Простой rate-limiter на Postgres-таблице Activity (повторно используем тип
-// AI_RATE_HIT). Считаем хиты пользователя за час и доски за день.
-// почему так: не хочу заводить Redis ради MVP — Activity всё равно есть,
-// и индекс по boardId+createdAt уже есть.
-
-const PER_USER_HOUR = 30;
-const PER_BOARD_DAY = 100;
-
-export type RateLimitResult =
-  | { ok: true }
-  | { ok: false; reason: "user_hour" | "board_day"; retryAfterSec: number };
-
-export async function checkAiRateLimit(
-  userId: string,
-  boardId: string,
-): Promise<RateLimitResult> {
+// Возвращает начало текущих суток по московскому времени (UTC+3) как Date в UTC.
+// Пример: 14:00 MSK 2026-06-01 → 2026-05-31T21:00:00.000Z
+function getMskDayStart(): Date {
   const now = new Date();
-  const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
-  const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const mskOffset = 3 * 60 * 60 * 1000;
+  const mskNow = new Date(now.getTime() + mskOffset);
+  const [year, month, day] = mskNow.toISOString().slice(0, 10).split("-").map(Number);
+  // Полночь MSK = midnight UTC минус 3 часа = предыдущий день 21:00 UTC
+  return new Date(Date.UTC(year, month - 1, day, -3, 0, 0, 0));
+}
 
-  const [userHits, boardHits] = await Promise.all([
-    prisma.activity.count({
-      where: {
-        userId,
-        type: "AI_RATE_HIT",
-        createdAt: { gte: hourAgo },
-      },
-    }),
-    prisma.activity.count({
-      where: {
-        boardId,
-        type: "AI_RATE_HIT",
-        createdAt: { gte: dayAgo },
-      },
+export type DailyLimitResult =
+  | { ok: true; used: number; limit: number; remaining: number }
+  | { ok: false; used: number; limit: number; remaining: 0; retryAfterSec: number };
+
+export async function checkDailyAiLimit(userId: string): Promise<DailyLimitResult> {
+  const [plan, used] = await Promise.all([
+    getUserPlan(userId),
+    prisma.aiUsageLog.count({
+      where: { userId, createdAt: { gte: getMskDayStart() } },
     }),
   ]);
 
-  if (userHits >= PER_USER_HOUR) {
-    return { ok: false, reason: "user_hour", retryAfterSec: 3600 };
+  const limit = getPlanLimits(plan).maxAiRequestsPerDay;
+
+  if (used >= limit) {
+    // Секунды до следующей полночи МСК
+    const now = new Date();
+    const mskOffset = 3 * 60 * 60 * 1000;
+    const mskNow = new Date(now.getTime() + mskOffset);
+    const [year, month, day] = mskNow.toISOString().slice(0, 10).split("-").map(Number);
+    const nextMidnightMsk = new Date(Date.UTC(year, month - 1, day + 1, -3, 0, 0, 0));
+    const retryAfterSec = Math.ceil((nextMidnightMsk.getTime() - now.getTime()) / 1000);
+    return { ok: false, used, limit, remaining: 0, retryAfterSec };
   }
-  if (boardHits >= PER_BOARD_DAY) {
-    return { ok: false, reason: "board_day", retryAfterSec: 86_400 };
-  }
-  return { ok: true };
+
+  return { ok: true, used, limit, remaining: limit - used };
 }
 
-export async function recordAiHit(userId: string, boardId: string) {
-  await prisma.activity.create({
-    data: {
-      type: "AI_RATE_HIT",
-      userId,
-      boardId,
-      payload: {},
-    },
-  });
+export async function getDailyUsage(userId: string): Promise<{ used: number; limit: number; remaining: number }> {
+  const result = await checkDailyAiLimit(userId);
+  return { used: result.used, limit: result.limit, remaining: result.remaining };
 }
-
-export const RATE_LIMITS = { PER_USER_HOUR, PER_BOARD_DAY };

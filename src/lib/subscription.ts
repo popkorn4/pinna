@@ -7,9 +7,13 @@ export async function getUserPlan(userId: string): Promise<PlanTier> {
   try {
     const sub = await prisma.userSubscription.findUnique({
       where: { userId },
-      select: { plan: true, expiresAt: true },
+      select: { plan: true, expiresAt: true, isLifetime: true, source: true },
     });
     if (!sub) return "FREE";
+    // Пожизненный или comped premim — никогда не истекает
+    if (sub.isLifetime || sub.source === "GRANDFATHERED" || sub.source === "WHITELIST") {
+      return sub.plan;
+    }
     // Если срок истёк — откатываем на FREE
     if (sub.expiresAt && sub.expiresAt < new Date()) return "FREE";
     return sub.plan;
