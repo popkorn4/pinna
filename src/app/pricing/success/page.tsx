@@ -63,12 +63,6 @@ export default async function SuccessPage({ searchParams }: Props) {
             </p>
           </div>
 
-          {mock === "1" && (
-            <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg px-4 py-2">
-              Демо-режим — реальных списаний не было
-            </p>
-          )}
-
           <div className="flex flex-col gap-3">
             <Button asChild size="lg">
               <Link href="/boards">Перейти к доскам</Link>

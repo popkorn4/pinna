@@ -10,7 +10,6 @@ import { requireUser } from "@/lib/auth";
 import { getUserPlan } from "@/lib/subscription";
 import { PLAN_NAMES, PLAN_PRICES } from "@/lib/plans";
 import { startCheckout } from "@/server/payment-actions";
-import { isMockMode } from "@/lib/payments/yookassa";
 import type { PlanTier } from "@prisma/client";
 import type { Metadata } from "next";
 
@@ -49,7 +48,6 @@ export default async function CheckoutPage({ searchParams }: Props) {
   if (currentPlan === plan) redirect("/account/subscription");
 
   const price = PLAN_PRICES[plan]!;
-  const mock = isMockMode();
 
   return (
     <div className="min-h-dvh flex flex-col">
@@ -110,15 +108,9 @@ export default async function CheckoutPage({ searchParams }: Props) {
               }}
             >
               <Button type="submit" className="w-full" size="lg">
-                {mock ? "Перейти к оплате (демо)" : "Перейти к оплате"}
+                Перейти к оплате
               </Button>
             </form>
-
-            {mock && (
-              <p className="text-xs text-center text-muted-foreground">
-                Работает в mock-режиме — реальных списаний нет
-              </p>
-            )}
 
             <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <ShieldCheck className="size-3.5" />
