@@ -1,12 +1,31 @@
-// Общий тонкий футер: 3 колонки как раньше, уменьшенная высота py-3.
-// Размещён на всех страницах сайта (включая страницу доски).
+import Link from "next/link";
+
+// Общий тонкий футер. Размещён на всех страницах сайта (включая страницу доски).
+
+const LEGAL_LINKS = [
+  { href: "/legal/requisites", label: "Реквизиты" },
+  { href: "/legal/offer", label: "Оферта" },
+  { href: "/legal/privacy", label: "Конфиденциальность" },
+  { href: "/legal/terms", label: "Соглашение" },
+];
 
 export function SiteFooter() {
   const year = new Date().getFullYear();
   return (
-    <footer className="border-t border-border/60 px-6 md:px-12 py-3 text-sm text-muted-foreground">
-      <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-        <span>© {year} Pinna</span>
+    <footer className="border-t border-border/60 px-6 md:px-12 py-4 text-sm text-muted-foreground">
+      <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <span>© {year} Pinna</span>
+          {LEGAL_LINKS.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              className="hover:text-foreground transition-colors"
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
         <span>
           Сайт создан студией{" "}
           <a
