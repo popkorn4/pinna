@@ -13,22 +13,22 @@ const LEGAL_LINKS = [
 export function SiteFooter() {
   const year = new Date().getFullYear();
   return (
-    <footer className="border-t border-border/60 px-6 md:px-12 py-4 text-xs text-muted-foreground">
-      <div className="max-w-6xl mx-auto flex items-center justify-between">
-        <span className="whitespace-nowrap">© {year} Pinna</span>
+    <footer className="border-t border-border/60 px-6 md:px-12 py-5 text-xs text-muted-foreground">
+      <div className="max-w-6xl mx-auto flex flex-col items-center gap-3 sm:flex-row sm:justify-between sm:gap-0">
+        <span>© {year} Pinna</span>
         {LEGAL_LINKS.map(({ href, label }) => (
-          <Link key={href} href={href} className="hover:text-foreground transition-colors whitespace-nowrap">
+          <Link key={href} href={href} className="hover:text-foreground transition-colors">
             {label}
           </Link>
         ))}
-        <a href={`mailto:${LEGAL.email}`} className="hover:text-foreground transition-colors whitespace-nowrap">
+        <a href={`mailto:${LEGAL.email}`} className="hover:text-foreground transition-colors">
           {LEGAL.email}
         </a>
         <a
           href="https://glich.ru"
           target="_blank"
           rel="noopener noreferrer"
-          className="hover:text-foreground transition-colors whitespace-nowrap"
+          className="hover:text-foreground transition-colors"
         >
           Glitch
         </a>
