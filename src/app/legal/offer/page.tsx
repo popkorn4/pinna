@@ -29,11 +29,6 @@ export default function OfferPage() {
         </p>
       </div>
 
-      <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-5 py-4 text-sm text-amber-800 dark:text-amber-300">
-        ⚠ Шаблон требует проверки ИП перед публикацией — особенно разделы об условиях возврата
-        и обработке персональных данных. Ответственность за корректность текста на владельце.
-      </div>
-
       <div className="space-y-7">
         <Section n={1} title="Общие положения">
           <p>
