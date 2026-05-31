@@ -1,16 +1,22 @@
+import "server-only";
 import type { PlanTier } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getPlanLimits, type PlanLimits } from "@/lib/plans";
 
 export async function getUserPlan(userId: string): Promise<PlanTier> {
-  const sub = await prisma.userSubscription.findUnique({
-    where: { userId },
-    select: { plan: true, expiresAt: true },
-  });
-  if (!sub) return "FREE";
-  // Если срок истёк — откатываем на FREE
-  if (sub.expiresAt && sub.expiresAt < new Date()) return "FREE";
-  return sub.plan;
+  try {
+    const sub = await prisma.userSubscription.findUnique({
+      where: { userId },
+      select: { plan: true, expiresAt: true },
+    });
+    if (!sub) return "FREE";
+    // Если срок истёк — откатываем на FREE
+    if (sub.expiresAt && sub.expiresAt < new Date()) return "FREE";
+    return sub.plan;
+  } catch {
+    // Fallback: если БД недоступна — показываем FREE, не крашим страницу
+    return "FREE";
+  }
 }
 
 export async function getUserLimits(userId: string): Promise<PlanLimits> {
