@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LEGAL } from "@/lib/legal-config";
 
 // Общий тонкий футер. Размещён на всех страницах сайта (включая страницу доски).
 
@@ -12,21 +13,23 @@ const LEGAL_LINKS = [
 export function SiteFooter() {
   const year = new Date().getFullYear();
   return (
-    <footer className="border-t border-border/60 px-6 md:px-12 py-4 text-sm text-muted-foreground">
-      <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+    <footer className="border-t border-border/60 px-6 md:px-12 py-3 text-sm text-muted-foreground">
+      <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs">
           <span>© {year} Pinna</span>
           {LEGAL_LINKS.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              className="hover:text-foreground transition-colors"
-            >
+            <Link key={href} href={href} className="hover:text-foreground transition-colors">
               {label}
             </Link>
           ))}
+          <a
+            href={`mailto:${LEGAL.email}`}
+            className="hover:text-foreground transition-colors"
+          >
+            {LEGAL.email}
+          </a>
         </div>
-        <span>
+        <span className="text-xs shrink-0">
           Сайт создан студией{" "}
           <a
             href="https://glich.ru"

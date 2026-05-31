@@ -16,6 +16,9 @@ export default async function AdminLayout({
           <a href="/admin/whitelist" className="hover:underline">
             Whitelist
           </a>
+          <a href="/admin/feedback" className="hover:underline">
+            Фидбек
+          </a>
         </nav>
       </header>
       <main className="max-w-5xl mx-auto px-6 py-8">{children}</main>
