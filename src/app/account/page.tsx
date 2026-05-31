@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
+import { Zap } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
@@ -8,9 +9,12 @@ import { BrandMark } from "@/components/brand-mark";
 import { SiteFooter } from "@/components/site-footer";
 import { AvatarUploader } from "@/components/account/avatar-uploader";
 import { InviteRow } from "@/components/account/invite-row";
+import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { listMyPendingInvites } from "@/server/member-actions";
+import { getUserPlan } from "@/lib/subscription";
+import { PLAN_NAMES, PLAN_PRICES, getPlanLimits } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +27,12 @@ export default async function AccountPage() {
     select: { id: true, name: true, email: true, image: true },
   });
   if (!user) throw new Error("user gone");
-  const invites = await listMyPendingInvites();
+  const [invites, currentPlan] = await Promise.all([
+    listMyPendingInvites(),
+    getUserPlan(sessionUser.id),
+  ]);
+  const limits = getPlanLimits(currentPlan);
+  const price = PLAN_PRICES[currentPlan];
 
   return (
     <div className="min-h-dvh flex flex-col">
@@ -59,6 +68,62 @@ export default async function AccountPage() {
           </div>
         </section>
 
+        {/* ── Тариф ── */}
+        <section className="text-center sm:text-left">
+          <h2 className="text-xs uppercase tracking-[0.2em] text-muted-foreground mb-4 flex items-center justify-center sm:justify-start gap-2">
+            <span className="inline-block h-px w-6 bg-muted-foreground" />
+            Тариф
+          </h2>
+
+          <div className="rounded-2xl border border-border bg-card p-5 flex flex-col sm:flex-row sm:items-center gap-5">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="font-display text-xl">{PLAN_NAMES[currentPlan]}</span>
+                {currentPlan !== "FREE" && (
+                  <span className="text-xs font-medium rounded-full px-2 py-0.5 bg-brand/10 text-brand">
+                    Активен
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {price !== null
+                  ? `${price.toLocaleString("ru-RU")} ₽/мес`
+                  : "Бесплатно"}
+              </p>
+              <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+                <li>
+                  {limits.maxBoards === Infinity ? "∞" : `до ${limits.maxBoards}`} досок
+                </li>
+                <li>
+                  {limits.maxMembersPerBoard === Infinity ? "∞" : `до ${limits.maxMembersPerBoard}`} участников/доска
+                </li>
+                <li className="flex items-center gap-1">
+                  <Zap className="size-3.5 text-brand" />
+                  {limits.maxAiRequestsPerDay} ИИ-запросов/день
+                </li>
+              </ul>
+            </div>
+
+            <div className="flex flex-wrap gap-2 shrink-0">
+              {currentPlan === "FREE" ? (
+                <Button asChild size="sm">
+                  <Link href="/pricing">Улучшить план</Link>
+                </Button>
+              ) : (
+                <>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/pricing">Сменить план</Link>
+                  </Button>
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href="/account/subscription">Управление</Link>
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* ── Приглашения ── */}
         <section className="text-center sm:text-left">
           <h2 className="text-xs uppercase tracking-[0.2em] text-muted-foreground mb-4 flex items-center justify-center sm:justify-start gap-2">
             <span className="inline-block h-px w-6 bg-muted-foreground" />
