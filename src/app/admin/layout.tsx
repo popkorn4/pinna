@@ -1,4 +1,5 @@
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { AdminNav } from "@/components/admin/admin-nav";
 
 export default async function AdminLayout({
   children,
@@ -12,11 +13,7 @@ export default async function AdminLayout({
         <span className="text-xs font-mono bg-destructive/10 text-destructive px-2 py-0.5 rounded">
           ADMIN
         </span>
-        <nav className="flex gap-4 text-sm">
-          <a href="/admin/whitelist" className="hover:underline">
-            Whitelist
-          </a>
-        </nav>
+        <AdminNav />
       </header>
       <main className="max-w-5xl mx-auto px-6 py-8">{children}</main>
     </div>
