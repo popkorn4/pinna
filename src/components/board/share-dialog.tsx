@@ -5,7 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Copy, Users, Check, Trash2 } from "lucide-react";
+import { Copy, Users, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -37,6 +37,8 @@ import {
   revokeInvite,
 } from "@/server/member-actions";
 import type { BoardRole } from "@prisma/client";
+import { PlanLimitDialog } from "@/components/plan-limit-dialog";
+import { usePlanLimitDialog } from "@/hooks/use-plan-limit-dialog";
 
 const inviteFormSchema = z.object({
   email: z.string().trim().toLowerCase().email("Неверный email"),
@@ -58,6 +60,7 @@ export function ShareDialog({ boardId, currentUserId, myRole }: Props) {
   const [data, setData] = useState<Members | null>(null);
   const [pending, startTransition] = useTransition();
   const [lastInviteUrl, setLastInviteUrl] = useState<string | null>(null);
+  const planLimit = usePlanLimitDialog();
 
   const canManage = myRole === "OWNER";
 
@@ -87,6 +90,7 @@ export function ShareDialog({ boardId, currentUserId, myRole }: Props) {
     startTransition(async () => {
       const r = await inviteToBoard(boardId, values);
       if (!r.ok) {
+        if (planLimit.checkResult(r)) return;
         if (r.fieldErrors) {
           for (const [k, v] of Object.entries(r.fieldErrors)) {
             setError(k as keyof InviteForm, { message: v });
@@ -106,6 +110,12 @@ export function ShareDialog({ boardId, currentUserId, myRole }: Props) {
   });
 
   return (
+    <>
+    <PlanLimitDialog
+      open={planLimit.isOpen}
+      message={planLimit.message}
+      onClose={planLimit.close}
+    />
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" size="default">
@@ -287,6 +297,7 @@ export function ShareDialog({ boardId, currentUserId, myRole }: Props) {
         ) : null}
       </DialogContent>
     </Dialog>
+    </>
   );
 }
 

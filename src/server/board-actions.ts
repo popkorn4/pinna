@@ -16,8 +16,10 @@ import {
 import { BOARD_TEMPLATES } from "@/lib/board-templates";
 import { prisma } from "@/lib/db/prisma";
 import { POSITION_STEP } from "@/lib/position";
+import { getUserLimits, countUserBoards } from "@/lib/subscription";
 import {
   actionError,
+  actionUpgradeRequired,
   actionOk,
   type ActionResult,
 } from "@/types/action-result";
@@ -66,6 +68,16 @@ export async function createBoard(input: {
   const parsed = boardCreateSchema.safeParse(input);
   if (!parsed.success) {
     return actionError("Проверьте поля", fieldErrorsFromZod(parsed.error));
+  }
+
+  const limits = await getUserLimits(user.id);
+  if (limits.maxBoards !== Infinity) {
+    const boardCount = await countUserBoards(user.id);
+    if (boardCount >= limits.maxBoards) {
+      return actionUpgradeRequired(
+        `Достигнут лимит: ${limits.maxBoards} досок на вашем тарифе. Улучшите план, чтобы создавать больше.`,
+      );
+    }
   }
 
   const template = input.templateKey

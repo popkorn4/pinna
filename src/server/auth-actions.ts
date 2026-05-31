@@ -6,6 +6,7 @@ import { signIn, signOut } from "@/lib/auth/auth";
 import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/db/prisma";
 import { registerSchema, loginSchema } from "@/lib/auth/schemas";
+import { checkAndApplyWhitelist } from "@/lib/auth/check-whitelist";
 import {
   actionError,
   actionOk,
@@ -73,6 +74,9 @@ export async function registerAction(input: {
     });
     return u;
   });
+
+  // Если email в whitelist — сразу выдаём PREMIUM
+  await checkAndApplyWhitelist(email, user.id);
 
   return actionOk({ userId: user.id });
 }

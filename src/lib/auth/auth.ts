@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/db/prisma";
 import { verifyPassword } from "@/lib/auth/password";
 import { loginSchema } from "@/lib/auth/schemas";
+import { checkAndApplyWhitelist } from "@/lib/auth/check-whitelist";
 
 // почему JWT а не database: Auth.js v5 + Credentials provider официально работает
 // только с JWT-стратегией. Таблицы Account/Session оставлены в схеме под будущий
@@ -47,6 +48,9 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
 
         const ok = await verifyPassword(parsed.data.password, user.passwordHash);
         if (!ok) return null;
+
+        // При каждом входе проверяем whitelist — идемпотентно
+        await checkAndApplyWhitelist(user.email, user.id);
 
         return {
           id: user.id,

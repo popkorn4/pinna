@@ -22,6 +22,12 @@ enum BoardRole {
   VIEWER      // только чтение
 }
 
+enum PlanTier {
+  FREE
+  STANDARD
+  PREMIUM
+}
+
 enum AiMessageRole {
   USER
   ASSISTANT
@@ -32,6 +38,31 @@ enum PendingActionStatus {
   PENDING
   APPLIED
   REJECTED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  TRIALING
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  CANCELED
+  REFUNDED
+}
+
+enum SubscriptionSource {
+  PAID          // обычная оплата
+  GRANDFATHERED // пожизненный премиум ранним пользователям
+  WHITELIST     // выдан вручную администратором
+}
+
+enum UserRole {
+  USER
+  ADMIN
 }
 
 // ============================================================
@@ -48,6 +79,8 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  role              UserRole           @default(USER)
+
   accounts          Account[]
   sessions          Session[]
   ownedBoards       Board[]            @relation("BoardOwner")
@@ -59,6 +92,12 @@ model User {
   aiConversations   AiConversation[]
   pendingAiActions  PendingAiAction[]
   sentInvites       BoardInvite[]      @relation("InviteAuthor")
+  subscription      UserSubscription?
+  feedbackEntries   FeedbackEntry[]
+  paymentRecords    PaymentRecord[]
+  aiUsageLogs       AiUsageLog[]
+  whitelistEntry    CompWhitelist?     @relation("WhitelistUser")
+  grantedWhitelists CompWhitelist[]    @relation("WhitelistGrantedBy")
 }
 
 // Стандартная Account-модель Auth.js (OAuth).
@@ -109,6 +148,8 @@ model Board {
   title       String
   description String?
   ownerId     String
+  // заглушка для будущего чата (платные тарифы)
+  chatEnabled Boolean   @default(false)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   archivedAt  DateTime?
@@ -361,4 +402,101 @@ model PendingAiAction {
 
   @@index([userId, status])
   @@index([boardId, status])
+}
+
+// ============================================================
+// Тарифы и подписки (фаза 9)
+// ============================================================
+
+model UserSubscription {
+  id                  String             @id @default(cuid())
+  userId              String             @unique
+  plan                PlanTier           @default(FREE)
+  status              SubscriptionStatus @default(ACTIVE)
+  source              SubscriptionSource @default(PAID)
+  // true = бессрочно, expiresAt игнорируется
+  isLifetime          Boolean            @default(false)
+  // null = бессрочно (FREE или lifetime)
+  expiresAt           DateTime?
+  // конец текущего оплаченного периода (для рекуррентных)
+  currentPeriodEnd    DateTime?
+  // ID сохранённого метода оплаты ЮKassa (для автосписания)
+  paymentMethodId     String?
+  // если true — не продлевать, отменить в конце периода
+  cancelAtPeriodEnd   Boolean            @default(false)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PaymentRecord {
+  id                String        @id @default(cuid())
+  userId            String
+  plan              PlanTier
+  // сумма в копейках (ЮKassa работает в копейках)
+  amount            Int
+  currency          String        @default("RUB")
+  status            PaymentStatus @default(PENDING)
+  yookassaPaymentId String?       @unique
+  createdAt         DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model FeedbackEntry {
+  id        String   @id @default(cuid())
+  // nullable — разрешаем анонимный фидбек
+  userId    String?
+  message   String   @db.Text
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+}
+
+// ============================================================
+// Whitelist — пожизненный премиум без оплаты (фаза 9)
+// ============================================================
+
+model CompWhitelist {
+  id          String   @id @default(cuid())
+  // email-based: выдаётся до регистрации пользователя
+  email       String   @unique
+  // заполняется при регистрации/входе, когда userId становится известен
+  userId      String?  @unique
+  grantedById String
+  reason      String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  // почему SetNull: при удалении грантора или юзера запись остаётся как аудит-след
+  grantedBy User  @relation("WhitelistGrantedBy", fields: [grantedById], references: [id], onDelete: Restrict)
+  user      User? @relation("WhitelistUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@index([active])
+}
+
+// ============================================================
+// Логи токенов ИИ (фаза 9)
+// ============================================================
+
+model AiUsageLog {
+  id           String   @id @default(cuid())
+  userId       String
+  boardId      String
+  model        String
+  inputTokens  Int
+  outputTokens Int
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // почему: основные запросы — расход за сутки по пользователю и история по доске
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([boardId, createdAt(sort: Desc)])
 }

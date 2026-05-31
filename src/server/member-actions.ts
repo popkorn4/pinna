@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/activity";
 import { revalidateAndNotifyBoard } from "@/lib/realtime/notify";
-import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -16,8 +15,10 @@ import {
 } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { sendBoardInvite } from "@/lib/email/resend";
+import { getUserLimits, countBoardMembers, countSharedBoards } from "@/lib/subscription";
 import {
   actionError,
+  actionUpgradeRequired,
   actionOk,
   type ActionResult,
 } from "@/types/action-result";
@@ -63,9 +64,30 @@ export async function inviteToBoard(
 
     const board = await prisma.board.findUnique({
       where: { id: boardId },
-      select: { id: true, title: true },
+      select: { id: true, title: true, ownerId: true },
     });
     if (!board) throw new NotFoundError();
+
+    // Лимит участников по тарифу владельца доски
+    const limits = await getUserLimits(board.ownerId);
+    const memberCount = await countBoardMembers(boardId);
+    if (memberCount >= limits.maxMembersPerBoard) {
+      return actionUpgradeRequired(
+        `Достигнут лимит: ${limits.maxMembersPerBoard} участников на доске. Улучшите план владельца, чтобы приглашать больше.`,
+      );
+    }
+
+    // Лимит шаринга по тарифу владельца (FREE: только 2 доски можно расшарить)
+    if (limits.maxSharedBoards !== Infinity) {
+      const sharedCount = await countSharedBoards(board.ownerId);
+      // Если в этой доске пока только владелец — это будет первое расшаривание
+      const isNewShare = memberCount === 1;
+      if (isNewShare && sharedCount >= limits.maxSharedBoards) {
+        return actionUpgradeRequired(
+          `Достигнут лимит: ${limits.maxSharedBoards} общих досок на вашем тарифе. Улучшите план, чтобы делиться большим количеством досок.`,
+        );
+      }
+    }
 
     // Уже участник?
     const existingMember = await prisma.boardMember.findFirst({

@@ -9,10 +9,19 @@ import {
   getToolDefinitions,
 } from "@/lib/ai/tools";
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-4-7";
+const SONNET = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
+const HAIKU = process.env.ANTHROPIC_HAIKU_MODEL || "claude-haiku-4-5-20251001";
+
+// Простые запросы (короткие, без глаголов действий) → Haiku. Остальное → Sonnet.
+function selectModel(message: string): string {
+  const actionWords =
+    /создай|сделай|перенеси|удали|добавь|обнови|перемести|архивируй|создать|удалить|переместить|добавить|обновить/i;
+  if (message.length < 100 && !actionWords.test(message)) return HAIKU;
+  return SONNET;
+}
+
 const MAX_ITERATIONS = 10;
 
-// Событие, которое мы транслируем клиенту через SSE.
 export type AgentStreamEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_call_start"; tool: string; input: Record<string, unknown> }
@@ -32,8 +41,9 @@ type RunInput = {
  * Главный цикл агента: загружает историю → шлёт в Claude → выполняет
  * tool_use'ы → повторяет до stop_reason: end_turn (или max iterations).
  *
- * Использует адаптивное мышление (auto). Стримит текст и события tool-use
- * через async generator — ниже их подхватывает SSE-роут.
+ * Роутинг моделей: короткие информационные запросы → Haiku, остальное → Sonnet.
+ * Prompt caching: системный промпт и определения инструментов помечены ephemeral.
+ * Логирование: по завершению пишет AiUsageLog с итоговым расходом токенов.
  */
 export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEvent> {
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -44,7 +54,6 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
     return;
   }
 
-  // Сохраняем сообщение пользователя в БД сразу
   await prisma.aiMessage.create({
     data: {
       conversationId: input.conversationId,
@@ -65,14 +74,23 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
     return;
   }
 
-  const system = await buildSystemPrompt({
+  const systemText = await buildSystemPrompt({
     boardId: input.boardId,
     user: { name: myRole.user.name, email: myRole.user.email },
     role: myRole.role,
   });
 
-  // Восстановим историю последних N сообщений (без контента tool-результатов
-  // — они уже отыграли своё, для агента важна свежая структура).
+  // Системный промпт с кэшированием — весь блок помечается ephemeral.
+  // Кэш живёт 5 минут; при повторном запросе с тем же контекстом входные
+  // токены не тарифицируются повторно.
+  const systemWithCache: Anthropic.TextBlockParam[] = [
+    {
+      type: "text",
+      text: systemText,
+      cache_control: { type: "ephemeral" },
+    },
+  ];
+
   const recentMessages = await prisma.aiMessage.findMany({
     where: { conversationId: input.conversationId },
     orderBy: { createdAt: "asc" },
@@ -80,8 +98,6 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
     select: { role: true, content: true, toolCalls: true, toolResults: true },
   });
 
-  // Сборка messages в формате Anthropic. Только USER/ASSISTANT, TOOL-роли
-  // зашиваем в content-blocks внутри ASSISTANT/USER сообщений по правилам API.
   type Block =
     | { type: "text"; text: string }
     | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
@@ -109,7 +125,6 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
       }
       messages.push({ role: "assistant", content: blocks as never });
     } else if (m.role === "TOOL") {
-      // tool_result оборачиваем в user-сообщение
       const results = (m.toolResults ?? []) as Array<{
         tool_use_id: string;
         content: string;
@@ -127,31 +142,39 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
 
   const client = new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY,
-    // Если задан ANTHROPIC_BASE_URL — направляем запросы к прокси (например
-    // Cloudflare Worker), чтобы обойти геоблок Anthropic. Только AI-запросы.
     ...(process.env.ANTHROPIC_BASE_URL
       ? { baseURL: process.env.ANTHROPIC_BASE_URL }
       : {}),
   });
-  const tools = getToolDefinitions();
+
+  const rawTools = getToolDefinitions();
+  // Помечаем последний инструмент для кэширования всего списка.
+  const toolsWithCache = rawTools.map((tool, idx) =>
+    idx === rawTools.length - 1
+      ? { ...tool, cache_control: { type: "ephemeral" as const } }
+      : tool,
+  );
+
   const ctx: AiToolContext = { userId: input.userId, boardId: input.boardId };
+  const model = selectModel(input.userMessage);
+  // Haiku не поддерживает extended thinking
+  const useThinking = model !== HAIKU;
 
   let iteration = 0;
-  let totalUsage = { input: 0, output: 0 };
+  const totalUsage = { input: 0, output: 0 };
 
   while (iteration < MAX_ITERATIONS) {
     iteration++;
 
     const stream = client.messages.stream({
-      model: MODEL,
+      model,
       max_tokens: 2000,
-      system,
-      tools,
+      system: systemWithCache as never,
+      tools: toolsWithCache as never,
       messages,
-      thinking: { type: "adaptive" } as never,
+      ...(useThinking ? { thinking: { type: "adaptive" } as never } : {}),
     });
 
-    // Стримим текст через event'ы
     for await (const event of stream) {
       if (
         event.type === "content_block_delta" &&
@@ -165,7 +188,6 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
     totalUsage.input += finalMessage.usage.input_tokens;
     totalUsage.output += finalMessage.usage.output_tokens;
 
-    // Извлекаем tool_use и текст
     const toolUses: Array<{
       id: string;
       name: string;
@@ -183,7 +205,6 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
       }
     }
 
-    // Сохраняем ассистентский ход в БД (Prisma не любит явный null в Json — пропускаем поле)
     await prisma.aiMessage.create({
       data: {
         conversationId: input.conversationId,
@@ -196,11 +217,20 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
     });
 
     if (toolUses.length === 0 || finalMessage.stop_reason === "end_turn") {
+      // Сохраняем расход токенов в лог
+      await prisma.aiUsageLog.create({
+        data: {
+          userId: input.userId,
+          boardId: input.boardId,
+          model,
+          inputTokens: totalUsage.input,
+          outputTokens: totalUsage.output,
+        },
+      });
       yield { type: "done", usage: totalUsage };
       return;
     }
 
-    // Эхо ассистентского хода в локальный messages
     const assistantBlocks: Block[] = [];
     if (assistantText) assistantBlocks.push({ type: "text", text: assistantText });
     for (const tu of toolUses) {
@@ -213,14 +243,12 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
     }
     messages.push({ role: "assistant", content: assistantBlocks as never });
 
-    // Выполняем все tool_use последовательно
     const toolResults: Array<{ tool_use_id: string; content: string }> = [];
     for (const tu of toolUses) {
       yield { type: "tool_call_start", tool: tu.name, input: tu.input };
       const r = await executeTool(tu.name, tu.input, ctx);
       yield { type: "tool_call_result", tool: tu.name, result: r };
 
-      // Если pending — отдельное событие для UI
       if (
         r.ok &&
         typeof r.data === "object" &&
@@ -245,7 +273,6 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
       });
     }
 
-    // Сохраняем tool-результаты в БД отдельным сообщением
     await prisma.aiMessage.create({
       data: {
         conversationId: input.conversationId,
@@ -265,5 +292,15 @@ export async function* runAgent(input: RunInput): AsyncGenerator<AgentStreamEven
     });
   }
 
+  // Если вышли по max iterations — тоже логируем
+  await prisma.aiUsageLog.create({
+    data: {
+      userId: input.userId,
+      boardId: input.boardId,
+      model,
+      inputTokens: totalUsage.input,
+      outputTokens: totalUsage.output,
+    },
+  });
   yield { type: "done", usage: totalUsage };
 }

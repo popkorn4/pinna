@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { runAgent } from "@/lib/ai/agent";
 import { assertBoardAccess, NotFoundError, ForbiddenError } from "@/lib/auth/permissions";
-import { checkAiRateLimit, recordAiHit } from "@/lib/ai/rate-limit";
+import { checkDailyAiLimit } from "@/lib/ai/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,18 +45,20 @@ export async function POST(req: Request) {
     throw e;
   }
 
-  const limit = await checkAiRateLimit(user.id, body.boardId);
+  const limit = await checkDailyAiLimit(user.id);
   if (!limit.ok) {
     return NextResponse.json(
       {
         error: "rate_limited",
-        reason: limit.reason,
+        message:
+          "Дневной лимит ИИ-запросов исчерпан. Обновится в полночь по МСК — или повысьте тариф на /pricing.",
+        used: limit.used,
+        daily_limit: limit.limit,
         retry_after_sec: limit.retryAfterSec,
       },
       { status: 429 },
     );
   }
-  await recordAiHit(user.id, body.boardId);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -92,6 +94,9 @@ export async function POST(req: Request) {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       "Connection": "keep-alive",
+      "X-AI-Used": String(limit.used),
+      "X-AI-Limit": String(limit.limit),
+      "X-AI-Remaining": String(limit.remaining),
     },
   });
 }
