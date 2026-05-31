@@ -10,7 +10,8 @@ export default auth((req) => {
 
   const protectedPath =
     nextUrl.pathname.startsWith("/boards") ||
-    nextUrl.pathname.startsWith("/api/boards");
+    nextUrl.pathname.startsWith("/api/boards") ||
+    nextUrl.pathname.startsWith("/admin");
 
   if (protectedPath && !isLoggedIn) {
     const url = new URL("/login", nextUrl);

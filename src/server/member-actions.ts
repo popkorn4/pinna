@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/activity";
 import { revalidateAndNotifyBoard } from "@/lib/realtime/notify";
-import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -19,6 +18,7 @@ import { sendBoardInvite } from "@/lib/email/resend";
 import { getUserLimits, countBoardMembers, countSharedBoards } from "@/lib/subscription";
 import {
   actionError,
+  actionUpgradeRequired,
   actionOk,
   type ActionResult,
 } from "@/types/action-result";
@@ -72,8 +72,8 @@ export async function inviteToBoard(
     const limits = await getUserLimits(board.ownerId);
     const memberCount = await countBoardMembers(boardId);
     if (memberCount >= limits.maxMembersPerBoard) {
-      return actionError(
-        `Достигнут лимит участников (${limits.maxMembersPerBoard}) для тарифа владельца доски.`,
+      return actionUpgradeRequired(
+        `Достигнут лимит: ${limits.maxMembersPerBoard} участников на доске. Улучшите план владельца, чтобы приглашать больше.`,
       );
     }
 
@@ -83,8 +83,8 @@ export async function inviteToBoard(
       // Если в этой доске пока только владелец — это будет первое расшаривание
       const isNewShare = memberCount === 1;
       if (isNewShare && sharedCount >= limits.maxSharedBoards) {
-        return actionError(
-          `Вы можете поделиться не более чем ${limits.maxSharedBoards} досками на вашем тарифе.`,
+        return actionUpgradeRequired(
+          `Достигнут лимит: ${limits.maxSharedBoards} общих досок на вашем тарифе. Улучшите план, чтобы делиться большим количеством досок.`,
         );
       }
     }

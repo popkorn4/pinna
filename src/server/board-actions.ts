@@ -19,6 +19,7 @@ import { POSITION_STEP } from "@/lib/position";
 import { getUserLimits, countUserBoards } from "@/lib/subscription";
 import {
   actionError,
+  actionUpgradeRequired,
   actionOk,
   type ActionResult,
 } from "@/types/action-result";
@@ -73,8 +74,8 @@ export async function createBoard(input: {
   if (limits.maxBoards !== Infinity) {
     const boardCount = await countUserBoards(user.id);
     if (boardCount >= limits.maxBoards) {
-      return actionError(
-        `Достигнут лимит досок (${limits.maxBoards}) для вашего тарифа. Обновите план на странице тарифов.`,
+      return actionUpgradeRequired(
+        `Достигнут лимит: ${limits.maxBoards} досок на вашем тарифе. Улучшите план, чтобы создавать больше.`,
       );
     }
   }
