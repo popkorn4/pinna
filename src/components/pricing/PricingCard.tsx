@@ -20,14 +20,27 @@ export function PricingCard({
   highlight = false,
   current = false,
 }: PricingCardProps) {
+  const href = price === null ? "/boards" : `/pricing/checkout?plan=${tier}`;
+
   return (
     <div
-      className={`relative flex flex-col rounded-2xl border p-8 ${
+      className={`relative flex flex-col rounded-2xl border p-8 transition-all duration-300 hover:-translate-y-1 ${
+        !current ? "cursor-pointer" : ""
+      } ${
         highlight
-          ? "border-brand bg-brand/5 shadow-lg shadow-brand/10"
-          : "border-border bg-card"
+          ? "border-brand bg-white dark:bg-brand/5 shadow-md shadow-brand/10 hover:shadow-xl hover:shadow-brand/20"
+          : "border-border bg-card hover:shadow-md hover:border-brand/40"
       }`}
     >
+      {!current && (
+        <Link
+          href={href}
+          className="absolute inset-0 rounded-2xl"
+          aria-label={`Выбрать план ${name}`}
+          tabIndex={-1}
+        />
+      )}
+
       {highlight && (
         <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-brand px-3 py-0.5 text-xs font-medium text-white">
           Популярный
@@ -56,17 +69,21 @@ export function PricingCard({
       </ul>
 
       {current ? (
-        <Button variant="outline" disabled className="w-full">
+        <Button variant="outline" disabled className="w-full relative z-10">
           Текущий план
+        </Button>
+      ) : price === null ? (
+        <Button asChild variant="outline" className="w-full relative z-10">
+          <Link href="/boards">Начать бесплатно</Link>
         </Button>
       ) : (
         <Button
           asChild
           variant={highlight ? "default" : "outline"}
-          className="w-full"
+          className="w-full relative z-10"
         >
-          <Link href={`/pricing/checkout?plan=${tier.toLowerCase()}`}>
-            {price === null ? "Начать бесплатно" : "Выбрать план"}
+          <Link href={`/pricing/checkout?plan=${tier}`}>
+            Выбрать план
           </Link>
         </Button>
       )}

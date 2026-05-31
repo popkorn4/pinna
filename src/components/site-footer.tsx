@@ -18,7 +18,6 @@ export function SiteFooter() {
             Glitch
           </a>
         </span>
-        <span className="font-mono text-xs">localhost</span>
       </div>
     </footer>
   );

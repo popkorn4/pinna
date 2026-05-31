@@ -25,6 +25,8 @@ import { BOARD_TEMPLATES } from "@/lib/board-templates";
 import { labelHex } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { createBoard } from "@/server/board-actions";
+import { PlanLimitDialog } from "@/components/plan-limit-dialog";
+import { usePlanLimitDialog } from "@/hooks/use-plan-limit-dialog";
 
 const schema = z.object({
   title: z.string().trim().min(1, "Введите название").max(120),
@@ -37,6 +39,7 @@ export function BoardCreateDialog() {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [templateKey, setTemplateKey] = useState<string>("default");
+  const planLimit = usePlanLimitDialog();
 
   const {
     register,
@@ -53,6 +56,7 @@ export function BoardCreateDialog() {
     startTransition(async () => {
       const res = await createBoard({ ...values, templateKey });
       if (!res.ok) {
+        if (planLimit.checkResult(res)) return;
         if (res.fieldErrors) {
           for (const [k, v] of Object.entries(res.fieldErrors)) {
             setError(k as keyof Values, { message: v });
@@ -70,6 +74,12 @@ export function BoardCreateDialog() {
   });
 
   return (
+    <>
+    <PlanLimitDialog
+      open={planLimit.isOpen}
+      message={planLimit.message}
+      onClose={planLimit.close}
+    />
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="default" className="shrink-0">
@@ -176,5 +186,6 @@ export function BoardCreateDialog() {
         </form>
       </DialogContent>
     </Dialog>
+    </>
   );
 }

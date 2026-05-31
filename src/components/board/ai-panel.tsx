@@ -31,6 +31,8 @@ import {
   rejectPendingAction,
 } from "@/server/ai-actions";
 import { cn } from "@/lib/utils";
+import { PlanLimitDialog } from "@/components/plan-limit-dialog";
+import { usePlanLimitDialog } from "@/hooks/use-plan-limit-dialog";
 
 type Message = {
   id: string;
@@ -61,6 +63,7 @@ export function AiPanel({ boardId }: Props) {
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [modelLabel, setModelLabel] = useState<string>("Claude");
   const [, startTransition] = useTransition();
+  const planLimit = usePlanLimitDialog();
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Проверка наличия ключа при первом открытии
@@ -138,7 +141,11 @@ export function AiPanel({ boardId }: Props) {
       });
       if (!res.ok) {
         if (res.status === 429) {
-          toast.error("Превышен лимит запросов. Попробуйте позже.");
+          const body = await res.json().catch(() => ({})) as { message?: string };
+          planLimit.open(
+            body.message ??
+              "Дневной лимит ИИ-запросов исчерпан. Обновится в полночь по МСК — или повысьте тариф.",
+          );
         } else if (res.status === 401) {
           toast.error("Авторизуйтесь заново");
         } else if (res.status === 503) {
@@ -260,6 +267,12 @@ export function AiPanel({ boardId }: Props) {
   }
 
   return (
+    <>
+    <PlanLimitDialog
+      open={planLimit.isOpen}
+      message={planLimit.message}
+      onClose={planLimit.close}
+    />
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button variant="outline" size="default">
@@ -382,6 +395,7 @@ export function AiPanel({ boardId }: Props) {
         </div>
       </SheetContent>
     </Sheet>
+    </>
   );
 }
 
