@@ -22,6 +22,12 @@ enum BoardRole {
   VIEWER      // только чтение
 }
 
+enum PlanTier {
+  FREE
+  STANDARD
+  PREMIUM
+}
+
 enum AiMessageRole {
   USER
   ASSISTANT
@@ -59,6 +65,8 @@ model User {
   aiConversations   AiConversation[]
   pendingAiActions  PendingAiAction[]
   sentInvites       BoardInvite[]      @relation("InviteAuthor")
+  subscription      UserSubscription?
+  feedbackEntries   FeedbackEntry[]
 }
 
 // Стандартная Account-модель Auth.js (OAuth).
@@ -109,6 +117,8 @@ model Board {
   title       String
   description String?
   ownerId     String
+  // заглушка для будущего чата (платные тарифы)
+  chatEnabled Boolean   @default(false)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   archivedAt  DateTime?
@@ -361,4 +371,35 @@ model PendingAiAction {
 
   @@index([userId, status])
   @@index([boardId, status])
+}
+
+// ============================================================
+// Тарифы и подписки (фаза 9)
+// ============================================================
+
+model UserSubscription {
+  id                    String    @id @default(cuid())
+  userId                String    @unique
+  plan                  PlanTier  @default(FREE)
+  // null = бессрочно (FREE) или не задан срок
+  expiresAt             DateTime?
+  // заглушки для будущей интеграции ЮKassa
+  paymentProvider       String?
+  paymentSubscriptionId String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FeedbackEntry {
+  id        String   @id @default(cuid())
+  // nullable — разрешаем анонимный фидбек
+  userId    String?
+  message   String   @db.Text
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
 }

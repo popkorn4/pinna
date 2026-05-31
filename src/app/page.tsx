@@ -17,6 +17,9 @@ export default async function HomePage() {
         <BrandMark />
         <div className="flex items-center gap-2">
           <ThemeToggle />
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/pricing">Тарифы</Link>
+          </Button>
           {user ? (
             <>
               <Button asChild size="sm">
