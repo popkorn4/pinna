@@ -175,6 +175,9 @@ function mockGetPaymentStatus(paymentId: string): PaymentStatusResult {
 
 // ── Реальный провайдер ЮKassa ────────────────────────────────────────────────
 
+// Флаг для быстрого включения рекуррента, когда ЮKassa активирует его для магазина
+const RECURRING_ENABLED = false;
+
 const YOOKASSA_BASE = "https://api.yookassa.ru/v3";
 
 function yookassaHeaders() {
@@ -199,7 +202,7 @@ async function realCreatePayment(
     amount: { value: (amountKopecks / 100).toFixed(2), currency: "RUB" },
     confirmation: { type: "redirect", return_url: RETURN_URL },
     capture: true,
-    save_payment_method: true,
+    save_payment_method: RECURRING_ENABLED,
     description: `Подписка Pinna — ${plan}`,
     receipt: buildReceipt(plan, userEmail),
     metadata: { userId, plan },

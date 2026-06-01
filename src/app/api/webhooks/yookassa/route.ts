@@ -60,6 +60,7 @@ export async function POST(req: NextRequest) {
           create: {
             userId,
             plan,
+            source: "PAID",
             status: "ACTIVE",
             expiresAt: periodEnd,
             currentPeriodEnd: periodEnd,
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
           },
           update: {
             plan,
+            source: "PAID",
             status: "ACTIVE",
             expiresAt: periodEnd,
             currentPeriodEnd: periodEnd,

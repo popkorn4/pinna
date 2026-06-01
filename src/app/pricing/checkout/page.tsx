@@ -98,8 +98,8 @@ export default async function CheckoutPage({ searchParams }: Props) {
                 </span>
               </div>
               <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Следующее списание</span>
-                <span>через 30 дней</span>
+                <span>Оплата за 1 месяц</span>
+                <span>действует 30 дней</span>
               </div>
             </div>
 

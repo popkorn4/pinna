@@ -98,7 +98,7 @@ export default async function SubscriptionPage() {
 
           {sub?.currentPeriodEnd && (
             <p className="text-sm text-muted-foreground">
-              {cancelPending ? "Подписка истекает" : "Следующее списание"}:{" "}
+              {cancelPending ? "Подписка истекает" : "Подписка действует до"}:{" "}
               <span className="text-foreground font-medium">
                 {format(sub.currentPeriodEnd, "d MMMM yyyy", { locale: ru })}
               </span>
