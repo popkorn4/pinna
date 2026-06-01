@@ -7,7 +7,8 @@ import {
 import type { PlanTier } from "@prisma/client";
 
 interface YookassaEvent {
-  type: string;
+  type: string;   // всегда "notification"
+  event: string;  // "payment.succeeded" | "payment.canceled" | "refund.succeeded"
   object: {
     id: string;
     status: string;
@@ -41,13 +42,13 @@ export async function POST(req: NextRequest) {
   const paymentId = obj.id;
 
   console.log(
-    `[webhook] incoming  ip=${clientIp}  event=${event.type}  paymentId=${paymentId}`,
+    `[webhook] incoming  ip=${clientIp}  event=${event.event}  paymentId=${paymentId}`,
   );
 
   const userId = obj.metadata?.userId;
   const plan = obj.metadata?.plan as PlanTier | undefined;
 
-  if (event.type === "payment.succeeded" && userId && plan) {
+  if (event.event === "payment.succeeded" && userId && plan) {
     // Подтверждаем платёж через API ЮKassa перед выдачей тарифа
     const verified = await verifyPaymentWithApi(paymentId);
     if (!verified) {
@@ -127,7 +128,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  if (event.type === "payment.canceled" && userId) {
+  if (event.event === "payment.canceled" && userId) {
     await prisma.paymentRecord.updateMany({
       where: { yookassaPaymentId: paymentId, userId },
       data: { status: "CANCELED" },
@@ -135,7 +136,7 @@ export async function POST(req: NextRequest) {
     console.log(`[webhook] canceled  userId=${userId}  paymentId=${paymentId}`);
   }
 
-  if (event.type === "refund.succeeded" && userId) {
+  if (event.event === "refund.succeeded" && userId) {
     await prisma.paymentRecord.updateMany({
       where: { yookassaPaymentId: paymentId, userId },
       data: { status: "REFUNDED" },
