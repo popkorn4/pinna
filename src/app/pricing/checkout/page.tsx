@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { getUserPlan } from "@/lib/subscription";
 import { PLAN_NAMES, PLAN_PRICES } from "@/lib/plans";
 import { startCheckout } from "@/server/payment-actions";
+import { getPaymentMode } from "@/lib/payments/yookassa";
 import type { PlanTier } from "@prisma/client";
 import type { Metadata } from "next";
 
@@ -48,6 +49,7 @@ export default async function CheckoutPage({ searchParams }: Props) {
   if (currentPlan === plan) redirect("/account/subscription");
 
   const price = PLAN_PRICES[plan]!;
+  const paymentMode = getPaymentMode();
 
   return (
     <div className="min-h-dvh flex flex-col">
@@ -101,21 +103,33 @@ export default async function CheckoutPage({ searchParams }: Props) {
               </div>
             </div>
 
-            <form
-              action={async () => {
-                "use server";
-                await startCheckout(plan);
-              }}
-            >
-              <Button type="submit" className="w-full" size="lg">
-                Перейти к оплате
-              </Button>
-            </form>
+            {paymentMode === "disabled" ? (
+              <div className="rounded-xl bg-muted/50 px-4 py-5 text-center space-y-1">
+                <p className="text-sm font-medium">Оплата скоро будет доступна</p>
+                <p className="text-xs text-muted-foreground">
+                  Подключение платёжной системы в процессе.
+                  Напишите нам — оформим доступ вручную.
+                </p>
+              </div>
+            ) : (
+              <>
+                <form
+                  action={async () => {
+                    "use server";
+                    await startCheckout(plan);
+                  }}
+                >
+                  <Button type="submit" className="w-full" size="lg">
+                    Перейти к оплате
+                  </Button>
+                </form>
 
-            <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-              <ShieldCheck className="size-3.5" />
-              <span>Безопасная оплата через ЮKassa</span>
-            </div>
+                <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                  <ShieldCheck className="size-3.5" />
+                  <span>Безопасная оплата через ЮKassa</span>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </main>
