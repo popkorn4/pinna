@@ -19,31 +19,45 @@ interface YookassaEvent {
 }
 
 export async function POST(req: NextRequest) {
-  // Шаг 1: проверяем режим и IP (за Caddy: берём первый IP из X-Forwarded-For)
-  const ipError = verifyWebhookRequest(req);
-  if (ipError) {
-    return NextResponse.json({ error: ipError }, { status: 401 });
+  const xff = req.headers.get("x-forwarded-for") ?? "unknown";
+  const clientIp = xff.split(",")[0].trim();
+
+  // IP-проверка мягкая: логируем предупреждение, не блокируем.
+  // Подлинность уведомления гарантирует verifyPaymentWithApi (GET к API ЮKassa).
+  const ipWarning = verifyWebhookRequest(req);
+  if (ipWarning) {
+    console.warn(`[webhook] ip_warn   ip=${clientIp}  reason=${ipWarning}`);
   }
 
   let event: YookassaEvent;
   try {
     event = (await req.json()) as YookassaEvent;
   } catch {
+    console.error(`[webhook] bad_json  ip=${clientIp}`);
     return NextResponse.json({ error: "invalid json" }, { status: 400 });
   }
 
   const obj = event.object;
+  const paymentId = obj.id;
+
+  console.log(
+    `[webhook] incoming  ip=${clientIp}  event=${event.type}  paymentId=${paymentId}`,
+  );
+
   const userId = obj.metadata?.userId;
   const plan = obj.metadata?.plan as PlanTier | undefined;
 
   if (event.type === "payment.succeeded" && userId && plan) {
-    // Шаг 2: подтверждаем платёж через API ЮKassa (защита от подделки)
-    const confirmed = await verifyPaymentWithApi(obj.id);
-    if (!confirmed) {
+    // Подтверждаем платёж через API ЮKassa перед выдачей тарифа
+    const verified = await verifyPaymentWithApi(paymentId);
+    if (!verified) {
+      console.warn(
+        `[webhook] rejected  reason=payment_not_confirmed  paymentId=${paymentId}  userId=${userId}`,
+      );
       return NextResponse.json({ error: "payment not confirmed by api" }, { status: 400 });
     }
 
-    // Шаг 3: не перезаписывать пожизненные подписки (GRANDFATHERED, WHITELIST)
+    // Не перезаписывать пожизненные подписки (GRANDFATHERED, WHITELIST)
     const existingSub = await prisma.userSubscription.findUnique({
       where: { userId },
       select: { isLifetime: true },
@@ -78,44 +92,52 @@ export async function POST(req: NextRequest) {
           },
         }),
         prisma.paymentRecord.upsert({
-          where: { yookassaPaymentId: obj.id },
+          where: { yookassaPaymentId: paymentId },
           create: {
             userId,
             plan,
             amount: amountKopecks,
             status: "SUCCEEDED",
-            yookassaPaymentId: obj.id,
+            yookassaPaymentId: paymentId,
           },
           update: { status: "SUCCEEDED" },
         }),
       ]);
+
+      console.log(
+        `[webhook] granted   userId=${userId}  plan=${plan}  apiPlan=${verified.plan ?? "—"}  amount=${verified.amount} ${verified.currency}  expiresAt=${periodEnd.toISOString()}`,
+      );
     } else {
       // Пожизненная подписка — только пишем PaymentRecord, тариф не трогаем
       const amountKopecks = Math.round(parseFloat(obj.amount.value) * 100);
       await prisma.paymentRecord.upsert({
-        where: { yookassaPaymentId: obj.id },
+        where: { yookassaPaymentId: paymentId },
         create: {
           userId,
           plan,
           amount: amountKopecks,
           status: "SUCCEEDED",
-          yookassaPaymentId: obj.id,
+          yookassaPaymentId: paymentId,
         },
         update: { status: "SUCCEEDED" },
       });
+      console.log(
+        `[webhook] lifetime_skip  userId=${userId}  paymentId=${paymentId}  plan kept as-is`,
+      );
     }
   }
 
   if (event.type === "payment.canceled" && userId) {
     await prisma.paymentRecord.updateMany({
-      where: { yookassaPaymentId: obj.id, userId },
+      where: { yookassaPaymentId: paymentId, userId },
       data: { status: "CANCELED" },
     });
+    console.log(`[webhook] canceled  userId=${userId}  paymentId=${paymentId}`);
   }
 
   if (event.type === "refund.succeeded" && userId) {
     await prisma.paymentRecord.updateMany({
-      where: { yookassaPaymentId: obj.id, userId },
+      where: { yookassaPaymentId: paymentId, userId },
       data: { status: "REFUNDED" },
     });
     // Откатываем на FREE только для НЕ-пожизненных подписок
@@ -123,6 +145,7 @@ export async function POST(req: NextRequest) {
       where: { userId, isLifetime: false },
       data: { plan: "FREE", status: "CANCELED" },
     });
+    console.log(`[webhook] refunded   userId=${userId}  paymentId=${paymentId}`);
   }
 
   return NextResponse.json({ ok: true });

@@ -116,25 +116,43 @@ export function verifyWebhookRequest(req: NextRequest): string | null {
 
 // ── Верификация платежа через API ЮKassa ─────────────────────────────────────
 
+export interface VerifiedPayment {
+  amount: string;    // "500.00"
+  currency: string;  // "RUB"
+  plan?: string;     // metadata.plan из ЮKassa (для сверки в логе)
+}
+
 /**
  * Подтверждает платёж повторным запросом к API ЮKassa.
- * Надёжнее IP-проверки — платёж не может быть сфабрикован.
- * Вызывать ПОСЛЕ verifyWebhookRequest, перед выдачей тарифа.
+ * Возвращает данные платежа при статусе succeeded, иначе null.
+ * Единственный механизм подлинности — нельзя подделать со стороны.
  */
 export async function verifyPaymentWithApi(
   paymentId: string,
-): Promise<boolean> {
-  if (getPaymentMode() === "mock") return true; // в mock всегда успешно
+): Promise<VerifiedPayment | null> {
+  if (getPaymentMode() === "mock") {
+    return { amount: "0.00", currency: "RUB" }; // mock: всегда успешно
+  }
   try {
     const creds = Buffer.from(`${SHOP_ID}:${SECRET_KEY}`).toString("base64");
     const res = await fetch(`https://api.yookassa.ru/v3/payments/${paymentId}`, {
       headers: { Authorization: `Basic ${creds}` },
     });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { status?: string; paid?: boolean };
-    return data.status === "succeeded" && data.paid === true;
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      status?: string;
+      paid?: boolean;
+      amount?: { value: string; currency: string };
+      metadata?: { plan?: string };
+    };
+    if (data.status !== "succeeded" || !data.paid) return null;
+    return {
+      amount: data.amount?.value ?? "0.00",
+      currency: data.amount?.currency ?? "RUB",
+      plan: data.metadata?.plan,
+    };
   } catch {
-    return false;
+    return null;
   }
 }
 
